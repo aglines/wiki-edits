@@ -36,7 +36,7 @@ Phrases and patterns live in [`detection_patterns.json`](src/wiki_pipeline/detec
 
 ## Limitations
 
-- **The rules are unvalidated.** There was no labelled data to compare against, so precision and recall are unknown. A flag means a pattern matched, not that AI wrote the text.
+- **The rules are unvalidated.** There was no labelled data to compare against, so precision and recall are unknown. The original dataset no longer exists, so its flags can't be checked retrospectively. A flag means a pattern matched, not that AI wrote the text.
 - **The em dash rule over-triggers.** Its threshold is more than 2 per 1,000 characters, so a single em dash in a short edit comment is enough.
 - **The sample is biased.** Running continuously was too expensive, so the data over-represents certain hours, regions and editors. It can't support claims about how common AI writing is on Wikipedia.
 - **False positives affect real people.** Marcus Olang's [I'm Kenyan. I Don't Write Like ChatGPT](https://marcusolang.substack.com/p/im-kenyan-i-dont-write-like-chatgpt) shows how these signals catch human writers. Flags should not be used to judge individual editors.

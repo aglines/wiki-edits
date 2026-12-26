@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
 """Simple stats reader for AI events table."""
 
-import os
 from google.cloud import bigquery
-from dotenv import load_dotenv
 
-# Load environment variables from .env file
-load_dotenv()
+from wiki_pipeline.utils import get_output_table
 
 
-def get_ai_events_count(project_id: str = None, dataset_id: str = None, table_id: str = None):
+def get_ai_events_count(project_id: str, dataset_id: str, table_id: str):
     """Get total row count from the ai_events table.
     
     Args:
-        project_id: GCP project ID (defaults to env var)
-        dataset_id: BigQuery dataset ID (defaults to env var)
-        table_id: Base table ID (defaults to env var)
+        project_id: GCP project ID
+        dataset_id: BigQuery dataset ID
+        table_id: Base table ID
         
     Returns:
         int: Total number of rows in the ai_events table
     """
-    # Use provided values or fall back to environment variables
-    project_id = project_id or os.getenv('GCP_PROJECT')
-    dataset_id = dataset_id or os.getenv('BQ_DATASET')
-    table_id = table_id or os.getenv('BQ_TABLE')
-    
     # Construct ai_events table name
     ai_table_id = f"{table_id}_ai_events"
     
@@ -46,17 +38,12 @@ def get_ai_events_count(project_id: str = None, dataset_id: str = None, table_id
         return None
 
 
-def get_ai_flags_stats(project_id: str = None, dataset_id: str = None, table_id: str = None):
+def get_ai_flags_stats(project_id: str, dataset_id: str, table_id: str):
     """Get statistics about ai_flags JSON column values.
     
     Returns:
         list: List of dictionaries with flag_type and count
     """
-    # Use provided values or fall back to environment variables
-    project_id = project_id or os.getenv('GCP_PROJECT')
-    dataset_id = dataset_id or os.getenv('BQ_DATASET')
-    table_id = table_id or os.getenv('BQ_TABLE')
-    
     # Construct ai_events table name
     ai_table_id = f"{table_id}_ai_events"
     
@@ -88,17 +75,12 @@ def get_ai_flags_stats(project_id: str = None, dataset_id: str = None, table_id:
         return None
 
 
-def get_ai_events_stats(project_id: str = None, dataset_id: str = None, table_id: str = None):
+def get_ai_events_stats(project_id: str, dataset_id: str, table_id: str):
     """Get basic statistics from the ai_events table.
     
     Returns:
         dict: Dictionary with basic stats about the ai_events table
     """
-    # Use provided values or fall back to environment variables
-    project_id = project_id or os.getenv('GCP_PROJECT')
-    dataset_id = dataset_id or os.getenv('BQ_DATASET')
-    table_id = table_id or os.getenv('BQ_TABLE')
-    
     # Construct ai_events table name
     ai_table_id = f"{table_id}_ai_events"
     
@@ -132,18 +114,19 @@ def get_ai_events_stats(project_id: str = None, dataset_id: str = None, table_id
 
 
 if __name__ == "__main__":
-    # Simple command line usage
-    count = get_ai_events_count()
+    table = get_output_table()
+
+    count = get_ai_events_count(*table)
     if count is not None:
         print(f"Total AI events: {count}")
     
-    stats = get_ai_events_stats()
+    stats = get_ai_events_stats(*table)
     if stats:
         print("\nAI Events Statistics:")
         for key, value in stats.items():
             print(f"  {key}: {value}")
     
-    flag_stats = get_ai_flags_stats()
+    flag_stats = get_ai_flags_stats(*table)
     if flag_stats:
         print("\nAI Flag Types and Counts:")
         for flag_info in flag_stats:

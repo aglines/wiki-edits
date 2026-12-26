@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 """Scan existing BigQuery data for AI indicators."""
 
-import os
 from typing import Dict, Any, List
 from google.cloud import bigquery
-from dotenv import load_dotenv
-
-# Load environment variables from .env file
-load_dotenv()
 
 from wiki_pipeline.ai_detection import detect_ai_indicators
 from wiki_pipeline.version import DETECTION_RULE_VERSION
-from wiki_pipeline.schema import AI_SCHEMA
+from wiki_pipeline.utils import get_output_table
 
 
 def scan_bigquery_data(project_id: str, dataset_id: str, table_id: str, batch_size: int = 10000):
@@ -94,38 +89,6 @@ def scan_bigquery_data(project_id: str, dataset_id: str, table_id: str, batch_si
         if ai_events:
             ai_ref = client.dataset(dataset_id).table(ai_table_id)
             
-            # DEBUG: DELETE LATER - Query actual table schema
-            # try:
-            #     existing_table = client.get_table(ai_ref)
-            #     print("DEBUG - Existing table schema:")
-            #     for field in existing_table.schema:
-            #         print(f"  {field.name}: {field.field_type}")
-            # except Exception as e:
-            #     print(f"DEBUG - Could not fetch existing table: {e}")
-            
-            schema_fields = []
-            for field_def in AI_SCHEMA.strip().split(','):
-                field_name, field_type = field_def.split(':')
-                # DEBUG: DELETE LATER
-                # if 'timestamp' in field_name.lower():
-                #     print(f"DEBUG - Parsing field_def: {repr(field_def)}")
-                #     print(f"DEBUG - Split result: name={repr(field_name)}, type={repr(field_type)}")
-                #     print(f"DEBUG - After strip: name={repr(field_name.strip())}, type={repr(field_type.strip())}")
-                schema_fields.append(bigquery.SchemaField(field_name.strip(), field_type.strip()))
-            
-            # DEBUG: DELETE LATER - Print first event and schema
-            # print("DEBUG - First AI event:")
-            # import json
-            # print(json.dumps(ai_events[0], indent=2, default=str))
-            # print("\nDEBUG - Parsed schema fields:")
-            # for field in schema_fields:
-            #     print(f"  {field.name}: {field.field_type}")
-            # print(f"DEBUG - detection_timestamp field type: {type(ai_events[0]['detection_timestamp'])}")
-            # print(f"DEBUG - detection_timestamp field value: {repr(ai_events[0]['detection_timestamp'])}")
-            # print(f"DEBUG - timestamp field type: {type(ai_events[0]['timestamp'])}")
-            # print(f"DEBUG - timestamp field value: {repr(ai_events[0]['timestamp'])}")
-            # print("DEBUG END\n")
-            
             # Convert dict fields to JSON strings for streaming insert
             import json
             for event in ai_events:
@@ -163,9 +126,4 @@ def scan_bigquery_data(project_id: str, dataset_id: str, table_id: str, batch_si
 
 
 if __name__ == "__main__":
-    # Load from environment variables
-    project_id = os.getenv('GCP_PROJECT')
-    dataset_id = os.getenv('BQ_DATASET')
-    table_id = os.getenv('BQ_TABLE')
-    
-    scan_bigquery_data(project_id, dataset_id, table_id)
+    scan_bigquery_data(*get_output_table())

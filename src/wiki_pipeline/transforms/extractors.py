@@ -56,26 +56,25 @@ def extract_edit_fields(msg: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def extract_ai_content_fields(msg: Dict[str, Any]) -> Dict[str, Any]:
+def extract_ai_content_fields(row: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Extract content fields relevant for AI writing detection.
-    Only uses confirmed fields that exist in Wikipedia edit messages.
+    Select the fields relevant for AI writing detection.
 
     Args:
-        msg: Raw message dictionary
+        row: Row from get_all_fields, so names are table columns, not raw event keys
 
     Returns:
         Dictionary with AI detection relevant fields
     """
     return {
-        'comment': msg.get('comment', ''),
-        'parsed_comment': msg.get('parsedcomment', ''),
-        'title': msg.get('title', ''),
-        'user': msg.get('user', ''),
-        'len_old': msg.get('length', {}).get('old', 0),
-        'len_new': msg.get('length', {}).get('new', 0),
-        'minor': msg.get('minor', False),
-        'bot': msg.get('bot', False),
+        'comment': row.get('comment', ''),
+        'parsed_comment': row.get('parsed_comment', ''),
+        'title': row.get('title', ''),
+        'user': row.get('user', ''),
+        'len_old': row.get('len_old', 0),
+        'len_new': row.get('len_new', 0),
+        'minor': row.get('minor', False),
+        'bot': row.get('bot', False),
     }
 
 

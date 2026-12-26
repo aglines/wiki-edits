@@ -39,6 +39,11 @@ def test_ordinary_comments_are_not_flagged(comment):
     assert detect_ai_indicators({'comment': comment, 'title': 'Test Article'}) == {}
 
 
+def test_pattern_does_not_match_across_fields():
+    """parsed_comment repeats comment, so a lone '**' appears twice."""
+    assert detect_ai_indicators({'comment': 'a ** b', 'parsed_comment': 'a ** b'}) == {}
+
+
 def test_em_dash_rule_uses_density_not_presence():
     """The threshold is 2 per 1,000 characters."""
     assert detect_ai_indicators({'comment': 'a' * 1000 + '—'}) == {}

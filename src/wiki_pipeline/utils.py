@@ -5,7 +5,7 @@ import sys
 import signal
 import time
 import json
-from typing import Dict, Any, List, Optional, Union
+from typing import Dict, Any, List, Optional, Tuple, Union
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 
@@ -78,6 +78,16 @@ def validate_config() -> Dict[str, str]:
     logger.info("Configuration validated successfully")
     logger.info(f"Scaling config: {config['num_workers']}-{config['max_workers']} workers, {config['machine_type']}")
     return config
+
+
+def get_output_table() -> Tuple[str, str, str]:
+    """Split BIGQUERY_OUTPUT_TABLE into project, dataset and table."""
+    value = os.getenv('BIGQUERY_OUTPUT_TABLE', '').strip()
+    parts = value.split('.')
+    if len(parts) != 3 or not all(parts):
+        raise ConfigError(
+            f"BIGQUERY_OUTPUT_TABLE must be project.dataset.table, got: '{value}'")
+    return parts[0], parts[1], parts[2]
 
 
 # ============================================================================

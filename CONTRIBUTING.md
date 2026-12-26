@@ -335,9 +335,9 @@ Understanding the codebase:
 
 ```
 src/wiki_pipeline/
-├── analysis/           # AI detection logic
-│   ├── ai_detection.py       # Core detection functions
-│   └── patterns/             # Pattern loading utilities
+├── ai_detection.py     # Core detection functions
+├── detection_patterns.json  # Phrases and patterns the rules match
+├── rule_versions/      # Archived rule versions
 ├── transforms/         # Apache Beam transforms
 │   ├── filters.py            # Event filtering
 │   ├── extractors.py         # Field extraction

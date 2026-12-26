@@ -93,6 +93,12 @@ def test_monitor_routes_flagged_edit_to_side_output(edit_event):
     assert main['ai_flags'] == {'prompt_refusal': True}
 
 
+def test_monitor_checks_parsed_comment(edit_event):
+    edit_event['parsedcomment'] = 'I hope this helps'
+    side, _ = AIContentMonitor().process(get_all_fields(edit_event))
+    assert side.value['ai_flags'] == {'collaborative_communication': True}
+
+
 def test_monitor_keeps_edit_when_detection_fails(edit_event):
     row = get_all_fields(edit_event)
     with patch.object(AIContentMonitor, '_detect_ai_indicators_static', side_effect=RuntimeError):

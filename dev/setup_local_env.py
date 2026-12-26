@@ -23,7 +23,7 @@ GCS_TEMP_LOCATION=gs://your-bucket-name/temp
 DATAFLOW_JOB_NAME=wiki-edits-pipeline
 
 # BigQuery Configuration (create this dataset and table)
-BIGQUERY_OUTPUT_TABLE=your-project-id-here:wiki_data.edits
+BIGQUERY_OUTPUT_TABLE=your-project-id-here.wiki_data.edits
 
 # Logging Configuration
 LOG_LEVEL=INFO

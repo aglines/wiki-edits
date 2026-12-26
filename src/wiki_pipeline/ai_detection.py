@@ -67,7 +67,9 @@ def detect_ai_indicators(content: Dict[str, Any]) -> Dict[str, Any]:
         if field_value and isinstance(field_value, str):
             text_fields.append(field_value)
 
-    full_text = ' '.join(text_fields)
+    # Newlines stop a pattern matching across fields: parsed_comment repeats comment,
+    # so one stray '**' would otherwise look like a bold pair.
+    full_text = '\n'.join(text_fields)
 
     # Convert to lowercase once for consistent case-insensitive matching
     full_text_lower = full_text.lower()

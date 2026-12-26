@@ -10,6 +10,7 @@ from wiki_pipeline.utils import (
     TimeoutContext,
     TimeoutError,
     clean_boolean_field,
+    get_output_table,
     validate_config,
 )
 
@@ -41,6 +42,18 @@ def test_config_error_names_every_missing_variable():
     message = str(exc_info.value)
     assert 'PUBSUB_TOPIC' in message and 'GCP_REGION' in message
     assert 'GCP_PROJECT_ID' not in message
+
+
+def test_output_table_splits_into_parts():
+    with patch.dict(os.environ, ENV, clear=True):
+        assert get_output_table() == ('proj', 'dataset', 'table')
+
+
+@pytest.mark.parametrize('value', ['', 'dataset.table', 'proj:dataset.table', 'proj..table'])
+def test_output_table_rejects_bad_format(value):
+    with patch.dict(os.environ, {'BIGQUERY_OUTPUT_TABLE': value}, clear=True):
+        with pytest.raises(ConfigError):
+            get_output_table()
 
 
 @pytest.mark.parametrize('row, expected', [
