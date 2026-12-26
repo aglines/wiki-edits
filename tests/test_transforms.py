@@ -1,180 +1,116 @@
-"""Unit tests for pipeline transforms."""
+"""Beam transforms: decoding, field extraction, AI flagging and validation routing."""
 import json
+from unittest.mock import patch
+
 import pytest
 from apache_beam.io.gcp.pubsub import PubsubMessage
+from apache_beam.pvalue import TaggedOutput
 
-from wiki_pipeline.transforms.filters import AllEvents, MediaFilter
-from wiki_pipeline.transforms.extractors import (
-    get_all_fields,
-    extract_core_fields,
-    extract_edit_fields,
-)
-from wiki_pipeline.utils import clean_boolean_field
-
-# Common fixtures now in conftest.py: sample_edit_event, sample_canary_event, sample_media_event
+from wiki_pipeline.transforms.extractors import get_all_fields
+from wiki_pipeline.transforms.filters import AIContentMonitor, AllEvents, MediaFilter
+from wiki_pipeline.transforms.validation import ValidationTransform
+from wiki_pipeline.version import DETECTION_RULE_VERSION
 
 
-class TestAllEvents:
-    """Tests for AllEvents filter."""
-
-    def test_filters_valid_event(self, sample_edit_event):
-        """Valid events should pass through."""
-        msg = PubsubMessage(
-            data=json.dumps(sample_edit_event).encode('utf-8'),
-            attributes={}
-        )
-        filter_fn = AllEvents()
-        results = list(filter_fn.process(msg))
-        
-        assert len(results) == 1
-        assert results[0]['meta']['id'] == 'test-event-123'
-
-    def test_filters_canary_event(self, sample_canary_event):
-        """Canary events should be filtered out."""
-        msg = PubsubMessage(
-            data=json.dumps(sample_canary_event).encode('utf-8'),
-            attributes={}
-        )
-        filter_fn = AllEvents()
-        results = list(filter_fn.process(msg))
-        
-        assert len(results) == 0
-
-    def test_handles_invalid_json(self):
-        """Invalid JSON should be handled gracefully."""
-        msg = PubsubMessage(data=b'invalid json', attributes={})
-        filter_fn = AllEvents()
-        results = list(filter_fn.process(msg))
-        
-        assert len(results) == 0
-
-    def test_handles_missing_meta(self):
-        """Events without meta field should be filtered."""
-        invalid_event = {'type': 'edit', 'title': 'Test'}
-        msg = PubsubMessage(
-            data=json.dumps(invalid_event).encode('utf-8'),
-            attributes={}
-        )
-        filter_fn = AllEvents()
-        results = list(filter_fn.process(msg))
-        
-        assert len(results) == 0
+def decode(data: bytes) -> list:
+    return list(AllEvents().process(PubsubMessage(data=data, attributes={})))
 
 
-class TestMediaFilter:
-    """Tests for MediaFilter."""
-
-    def test_passes_non_media_events(self, sample_edit_event):
-        """Non-media events should pass unchanged."""
-        filter_fn = MediaFilter()
-        results = list(filter_fn.process(sample_edit_event))
-        
-        assert len(results) == 1
-        assert results[0] == sample_edit_event
-
-    def test_filters_media_log_params(self, sample_media_event):
-        """Media events should have log_params removed."""
-        filter_fn = MediaFilter()
-        results = list(filter_fn.process(sample_media_event))
-        
-        assert len(results) == 1
-        assert 'log_params' not in results[0]
-        assert results[0]['namespace'] == 6
-
-    def test_preserves_media_metadata(self, sample_media_event):
-        """Media events should keep other metadata."""
-        filter_fn = MediaFilter()
-        results = list(filter_fn.process(sample_media_event))
-        
-        assert len(results) == 1
-        assert results[0]['title'] == 'File:Example.jpg'
-        assert results[0]['user'] == 'MediaUser'
+def test_all_events_passes_valid_event(edit_event):
+    assert decode(json.dumps(edit_event).encode()) == [edit_event]
 
 
-class TestFieldExtractors:
-    """Tests for field extraction functions."""
-
-    def test_extract_core_fields(self, sample_edit_event):
-        """Core fields should be extracted correctly."""
-        result = extract_core_fields(sample_edit_event)
-        
-        assert result['evt_id'] == 'test-event-123'
-        assert result['type'] == 'edit'
-        assert result['title'] == 'Test Article'
-        assert result['user'] == 'TestUser'
-        assert result['bot'] is False
-        assert result['domain'] == 'en.wikipedia.org'
-        assert result['ns'] == 0
-
-    def test_extract_edit_fields(self, sample_edit_event):
-        """Edit-specific fields should be extracted."""
-        result = extract_edit_fields(sample_edit_event)
-        
-        assert result['minor'] is True
-        assert result['patrolled'] is False
-        assert result['len_old'] == 100
-        assert result['len_new'] == 150
-        assert result['rev_old'] == 12345
-        assert result['rev_new'] == 12346
-        assert result['comment'] == 'Test edit'
-
-    def test_get_all_fields(self, sample_edit_event):
-        """get_all_fields should combine all extractors."""
-        result = get_all_fields(sample_edit_event)
-        
-        assert result is not None
-        assert 'evt_id' in result
-        assert 'minor' in result
-        assert result['type'] == 'edit'
-
-    def test_get_all_fields_handles_missing_data(self):
-        """get_all_fields should handle incomplete events."""
-        incomplete_event = {
-            'meta': {'id': 'test', 'dt': '2023-01-01T12:00:00Z', 'domain': 'test.org'},
-            'type': 'edit'
-        }
-        result = get_all_fields(incomplete_event)
-        
-        assert result is not None
-        assert result['evt_id'] == 'test'
+def test_all_events_drops_canary(edit_event):
+    """Wikimedia sends synthetic 'canary' events to monitor the stream."""
+    edit_event['meta']['domain'] = 'canary'
+    assert decode(json.dumps(edit_event).encode()) == []
 
 
-class TestCleanBooleanField:
-    """Tests for boolean field cleaning."""
+@pytest.mark.parametrize('data', [b'not json', b'\xff\xfe', b'{"type": "edit"}'])
+def test_all_events_drops_malformed_messages(data):
+    assert decode(data) == []
 
-    def test_cleans_true_boolean(self):
-        """True boolean should remain True."""
-        data = {'minor': True, 'other': 'value'}
-        result = clean_boolean_field(data, 'minor')
-        
-        assert result['minor'] is True
-        assert isinstance(result['minor'], bool)
 
-    def test_cleans_false_boolean(self):
-        """False boolean should remain False."""
-        data = {'minor': False}
-        result = clean_boolean_field(data, 'minor')
-        
-        assert result['minor'] is False
-        assert isinstance(result['minor'], bool)
+def test_media_filter_strips_log_params_from_files_only():
+    media = {'namespace': 6, 'title': 'File:Example.jpg', 'log_params': {'big': 'blob'}}
+    article = {'namespace': 0, 'title': 'Example', 'log_params': {'big': 'blob'}}
+    assert list(MediaFilter().process(media)) == [{'namespace': 6, 'title': 'File:Example.jpg'}]
+    assert list(MediaFilter().process(article)) == [article]
 
-    def test_cleans_truthy_value(self):
-        """Truthy values should become True."""
-        data = {'minor': 1}
-        result = clean_boolean_field(data, 'minor')
-        
-        assert result['minor'] is True
 
-    def test_cleans_falsy_value(self):
-        """Falsy values should become False."""
-        data = {'minor': 0}
-        result = clean_boolean_field(data, 'minor')
-        
-        assert result['minor'] is False
+def test_edit_event_maps_to_table_columns(edit_event):
+    assert get_all_fields(edit_event) == {
+        'evt_id': 'test-event-123',
+        'type': 'edit',
+        'title': 'Test Article',
+        'user': 'TestUser',
+        'bot': False,
+        'dt_user': '2023-01-01T12:00:00Z',
+        'dt_server': 1672574400,
+        'domain': 'en.wikipedia.org',
+        'ns': 0,
+        'wiki': 'enwiki',
+        'srv_name': 'en.wikipedia.org',
+        'srv_url': 'https://en.wikipedia.org',
+        'minor': True,
+        'patrolled': False,
+        'len_old': 100,
+        'len_new': 150,
+        'rev_old': 12345,
+        'rev_new': 12346,
+        'comment': 'Test edit',
+        'parsed_comment': '<em>Test edit</em>',
+    }
 
-    def test_handles_missing_field(self):
-        """Missing fields should not cause errors."""
-        data = {'other': 'value'}
-        result = clean_boolean_field(data, 'minor')
-        
-        assert 'minor' not in result
+
+def test_log_event_gets_log_columns_not_edit_columns(edit_event):
+    edit_event.update(type='log', log_type='block', log_action='block', log_id=7)
+    fields = get_all_fields(edit_event)
+    assert (fields['log_type'], fields['log_action'], fields['log_id']) == ('block', 'block', 7)
+    assert 'len_old' not in fields
+
+
+def test_event_without_meta_extracts_to_none():
+    assert get_all_fields({'type': 'edit'}) is None
+
+
+def test_monitor_passes_clean_edit_through(edit_event):
+    row = get_all_fields(edit_event)
+    assert list(AIContentMonitor().process(row)) == [row]
+    assert 'ai_flags' not in row
+
+
+def test_monitor_routes_flagged_edit_to_side_output(edit_event):
+    """A flagged edit goes to the ai_events output and stays in the main one."""
+    edit_event['comment'] = 'As an AI language model, I cannot help'
+    side, main = AIContentMonitor().process(get_all_fields(edit_event))
+
+    assert isinstance(side, TaggedOutput) and side.tag == 'ai_events'
+    assert side.value['event_id'] == 'test-event-123'
+    assert side.value['rule_version'] == DETECTION_RULE_VERSION
+    assert side.value['ai_flags'] == {'prompt_refusal': True}
+    assert main['evt_id'] == 'test-event-123'
+    assert main['ai_flags'] == {'prompt_refusal': True}
+
+
+def test_monitor_keeps_edit_when_detection_fails(edit_event):
+    row = get_all_fields(edit_event)
+    with patch.object(AIContentMonitor, '_detect_ai_indicators_static', side_effect=RuntimeError):
+        assert list(AIContentMonitor().process(row)) == [row]
+
+
+def test_validation_routes_valid_row(edit_event):
+    row = get_all_fields(edit_event)
+    [output] = ValidationTransform().process(row)
+    assert (output.tag, output.value) == ('valid', row)
+
+
+@pytest.mark.parametrize('row, category', [
+    ({'type': 'edit', 'domain': 'en.wikipedia.org'}, 'MISSING_REQUIRED_FIELD'),
+    ({'evt_id': '1', 'type': 'edit', 'domain': 'en.wikipedia.org', 'ns': 'x'}, 'TYPE_MISMATCH'),
+    (None, 'OTHER'),  # get_all_fields returns None when extraction fails
+])
+def test_validation_routes_bad_row_to_dead_letter(row, category):
+    [output] = ValidationTransform().process(row)
+    assert output.tag == 'invalid'
+    assert output.value['_error_category'] == category

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, refactor ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, refactor ]
+    branches: [ main ]
 
 jobs:
   test:
@@ -13,23 +13,11 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-
     - name: Install uv
-      run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      uses: astral-sh/setup-uv@v6
 
     - name: Install dependencies
-      run: |
-        export PATH="$HOME/.cargo/bin:$PATH"
-        uv sync
+      run: uv sync --locked --python 3.11 --extra dev
 
     - name: Run tests
-      run: |
-        export PATH="$HOME/.cargo/bin:$PATH"
-        uv run pytest tests/ -v --tb=short || echo "Tests completed with issues"
-      env:
-        # Prevent tests from requiring actual GCP credentials
-        PYTHONDONTWRITEBYTECODE: 1
+      run: uv run --no-sync pytest

@@ -107,7 +107,7 @@ class AIContentMonitor(beam.DoFn):
 
     def _create_ai_event(self, element: dict, ai_flags: dict, content: dict) -> dict:
         """Create AI event record for tracking."""
-        from ..analysis.ai_detection import DETECTION_RULE_VERSION
+        from ..ai_detection import DETECTION_RULE_VERSION
         from datetime import datetime
         
         return {
@@ -137,5 +137,5 @@ class AIContentMonitor(beam.DoFn):
     @staticmethod
     def _detect_ai_indicators_static(content: Dict[str, Any]) -> Dict[str, Any]:
         """Detect AI writing indicators in content. Logic moved to separate file."""
-        from ..analysis.ai_detection import detect_ai_indicators
+        from ..ai_detection import detect_ai_indicators
         return detect_ai_indicators(content)

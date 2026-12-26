@@ -177,10 +177,8 @@ def extract_fields(msg: Dict[str, Any]) -> Dict[str, Any]:
 
 ### Writing Tests
 
-- Place unit tests in `tests/unit/`
-- Place integration tests in `tests/integration/`
+- Add tests to the file in `tests/` that covers the module you changed
 - Use descriptive test names: `test_extract_core_fields_with_missing_optional`
-- Organize tests into classes by functionality
 
 Example test structure:
 
@@ -225,10 +223,10 @@ class TestExtractCoreFields:
 uv run pytest
 
 # Run specific file
-uv run pytest tests/unit/test_extractors.py
+uv run pytest tests/test_transforms.py
 
 # Run specific test
-uv run pytest tests/unit/test_extractors.py::TestExtractCoreFields::test_success
+uv run pytest tests/test_transforms.py::test_edit_event_maps_to_table_columns
 
 # Run with coverage
 uv run pytest --cov=src --cov-report=html
@@ -238,7 +236,7 @@ uv run pytest --cov=src --cov-report=html
 
 ### Adding AI Detection Patterns
 
-1. Edit `src/wiki_pipeline/analysis/patterns/detection_patterns.json`:
+1. Edit `src/wiki_pipeline/detection_patterns.json`:
 
 ```json
 {
@@ -252,8 +250,8 @@ uv run pytest --cov=src --cov-report=html
 }
 ```
 
-2. Add tests in `tests/unit/test_ai_detection.py`
-3. Update version in `src/wiki_pipeline/analysis/patterns/detection_patterns.json`
+2. Add tests in `tests/test_ai_detection.py`
+3. Update version in `src/wiki_pipeline/detection_patterns.json`
 4. Document in README
 
 ### Adding New Transforms
@@ -352,8 +350,6 @@ pipeline/
 └── local_testing.py    # Local testing utilities
 
 tests/
-├── unit/              # Unit tests
-├── integration/       # Integration tests
 └── conftest.py        # Shared fixtures
 ```
 
@@ -375,7 +371,7 @@ uv sync
 ### Updating Detection Patterns
 
 ```bash
-# Edit src/wiki_pipeline/analysis/patterns/detection_patterns.json
+# Edit src/wiki_pipeline/detection_patterns.json
 # Bump version number
 # Test locally
 uv run python dev/test_ai_detection.py

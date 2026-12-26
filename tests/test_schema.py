@@ -1,271 +1,71 @@
-"""Unit tests for schema validation."""
+"""Message checks, row validation and dead-letter records."""
 import pytest
-from datetime import datetime
 
 from wiki_pipeline.schema import (
-    validate_message_structure,
+    BQ_SCHEMA,
+    DLQ_SCHEMA,
+    SCHEMA_FIELDS,
+    SCHEMA_VERSION,
     SchemaValidator,
-    ValidationError,
-    VALID_EVENT_TYPES,
-    REQUIRED_MESSAGE_FIELDS,
+    validate_message_structure,
 )
 
-
-class TestValidateMessageStructure:
-    """Tests for validate_message_structure function."""
-
-    def test_valid_edit_message(self):
-        """Valid edit message should pass validation."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': 'edit',
-            'title': 'Test'
-        }
-        assert validate_message_structure(msg) is True
-
-    def test_valid_log_message(self):
-        """Valid log message should pass validation."""
-        msg = {
-            'meta': {
-                'id': 'log-456',
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': 'log'
-        }
-        assert validate_message_structure(msg) is True
-
-    def test_missing_meta(self):
-        """Message without meta should fail."""
-        msg = {'type': 'edit', 'title': 'Test'}
-        assert validate_message_structure(msg) is False
-
-    def test_meta_not_dict(self):
-        """Message with non-dict meta should fail."""
-        msg = {'meta': 'invalid', 'type': 'edit'}
-        assert validate_message_structure(msg) is False
-
-    def test_missing_meta_id(self):
-        """Message without meta.id should fail."""
-        msg = {
-            'meta': {
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': 'edit'
-        }
-        assert validate_message_structure(msg) is False
-
-    def test_missing_meta_dt(self):
-        """Message without meta.dt should fail."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': 'edit'
-        }
-        assert validate_message_structure(msg) is False
-
-    def test_missing_meta_domain(self):
-        """Message without meta.domain should fail."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'dt': '2023-01-01T12:00:00Z'
-            },
-            'type': 'edit'
-        }
-        assert validate_message_structure(msg) is False
-
-    def test_invalid_event_type(self):
-        """Message with invalid event type should fail."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': 'invalid_type'
-        }
-        assert validate_message_structure(msg) is False
-
-    def test_missing_type(self):
-        """Message without type should fail."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            }
-        }
-        assert validate_message_structure(msg) is False
-
-    @pytest.mark.parametrize("event_type", list(VALID_EVENT_TYPES))
-    def test_all_valid_event_types(self, event_type):
-        """All valid event types should pass."""
-        msg = {
-            'meta': {
-                'id': 'test-123',
-                'dt': '2023-01-01T12:00:00Z',
-                'domain': 'en.wikipedia.org'
-            },
-            'type': event_type
-        }
-        assert validate_message_structure(msg) is True
+META = {'id': '1', 'dt': '2023-01-01T12:00:00Z', 'domain': 'en.wikipedia.org'}
+ROW = {'evt_id': '1', 'type': 'edit', 'domain': 'en.wikipedia.org'}
 
 
-class TestSchemaValidator:
-    """Tests for SchemaValidator class."""
-
-    @pytest.fixture
-    def validator(self):
-        """Create validator instance."""
-        return SchemaValidator()
-
-    @pytest.fixture
-    def valid_record(self):
-        """Valid record with all required fields."""
-        return {
-            'evt_id': 'test-123',
-            'type': 'edit',
-            'domain': 'en.wikipedia.org',
-            'title': 'Test Article',
-            'user': 'TestUser',
-            'bot': False,
-            'ns': 0,
-            'minor': True,
-            'patrolled': False,
-            'len_old': 100,
-            'len_new': 150
-        }
-
-    def test_validate_valid_record(self, validator, valid_record):
-        """Valid record should pass validation."""
-        is_valid, errors = validator.validate_record(valid_record)
-        assert is_valid is True
-        assert len(errors) == 0
-
-    def test_validate_missing_required_field(self, validator):
-        """Missing required field should fail."""
-        record = {
-            'type': 'edit',
-            'domain': 'en.wikipedia.org'
-        }
-        is_valid, errors = validator.validate_record(record)
-        assert is_valid is False
-        assert len(errors) > 0
-        assert any(e.category == 'MISSING_REQUIRED_FIELD' for e in errors)
-
-    def test_validate_type_mismatch_string(self, validator, valid_record):
-        """Wrong type for string field should fail."""
-        valid_record['title'] = 123
-        is_valid, errors = validator.validate_record(valid_record)
-        assert is_valid is False
-        assert any(e.category == 'TYPE_MISMATCH' and e.field == 'title' for e in errors)
-
-    def test_validate_type_mismatch_int(self, validator, valid_record):
-        """Wrong type for int field should fail."""
-        valid_record['ns'] = 'not_an_int'
-        is_valid, errors = validator.validate_record(valid_record)
-        assert is_valid is False
-        assert any(e.category == 'TYPE_MISMATCH' and e.field == 'ns' for e in errors)
-
-    def test_validate_type_mismatch_bool(self, validator, valid_record):
-        """Wrong type for bool field should fail."""
-        valid_record['bot'] = 'not_a_bool'
-        is_valid, errors = validator.validate_record(valid_record)
-        assert is_valid is False
-        assert any(e.category == 'TYPE_MISMATCH' and e.field == 'bot' for e in errors)
-
-    def test_validate_nullable_field(self, validator, valid_record):
-        """Nullable fields can be None."""
-        valid_record['title'] = None
-        is_valid, errors = validator.validate_record(valid_record)
-        assert is_valid is True
-
-    def test_create_dlq_record(self, validator, valid_record):
-        """DLQ record should be created with metadata."""
-        errors = [
-            ValidationError(
-                category='TYPE_MISMATCH',
-                field='ns',
-                expected_type='INT64',
-                actual_value='invalid',
-                message='Type mismatch'
-            )
-        ]
-        dlq_record = validator.create_dlq_record(valid_record, errors)
-        
-        assert '_validation_timestamp' in dlq_record
-        assert '_error_category' in dlq_record
-        assert '_error_details' in dlq_record
-        assert '_original_payload' in dlq_record
-        assert '_schema_version' in dlq_record
-        assert dlq_record['_error_category'] == 'TYPE_MISMATCH'
-
-    def test_create_dlq_record_fills_missing_fields(self, validator):
-        """DLQ record should fill missing required fields with defaults."""
-        incomplete_record = {'title': 'Test'}
-        errors = [
-            ValidationError(
-                category='MISSING_REQUIRED_FIELD',
-                field='evt_id',
-                expected_type='STRING',
-                actual_value=None,
-                message='Missing field'
-            )
-        ]
-        dlq_record = validator.create_dlq_record(incomplete_record, errors)
-        
-        assert 'evt_id' in dlq_record
-        assert dlq_record['evt_id'] == ''
-        assert 'type' in dlq_record
-        assert 'domain' in dlq_record
-
-    def test_categorize_errors_missing_required(self, validator):
-        """Error categorization should prioritize missing required fields."""
-        errors = [
-            ValidationError('MISSING_REQUIRED_FIELD', 'evt_id', 'STRING', None, 'Missing'),
-            ValidationError('TYPE_MISMATCH', 'ns', 'INT64', 'invalid', 'Wrong type')
-        ]
-        category = validator._categorize_errors(errors)
-        assert category == 'MISSING_REQUIRED_FIELD'
-
-    def test_categorize_errors_type_mismatch(self, validator):
-        """Error categorization should identify type mismatches."""
-        errors = [
-            ValidationError('TYPE_MISMATCH', 'ns', 'INT64', 'invalid', 'Wrong type')
-        ]
-        category = validator._categorize_errors(errors)
-        assert category == 'TYPE_MISMATCH'
-
-    def test_categorize_errors_valid(self, validator):
-        """Empty errors should return VALID."""
-        category = validator._categorize_errors([])
-        assert category == 'VALID'
+def columns(schema: str) -> dict:
+    """Parse 'name:TYPE,' lines."""
+    return dict(line.rstrip(',').split(':') for line in schema.split())
 
 
-class TestValidationError:
-    """Tests for ValidationError dataclass."""
+@pytest.mark.parametrize('event_type', ['edit', 'new', 'log', 'categorize', 'move'])
+def test_known_event_types_accepted(event_type):
+    assert validate_message_structure({'meta': META, 'type': event_type}) is True
 
-    def test_to_dict(self):
-        """ValidationError should serialize to dict."""
-        error = ValidationError(
-            category='TYPE_MISMATCH',
-            field='ns',
-            expected_type='INT64',
-            actual_value=123.45,
-            message='Expected integer'
-        )
-        result = error.to_dict()
-        
-        assert result['category'] == 'TYPE_MISMATCH'
-        assert result['field'] == 'ns'
-        assert result['expected_type'] == 'INT64'
-        assert result['actual_value'] == '123.45'
-        assert result['message'] == 'Expected integer'
+
+@pytest.mark.parametrize('message', [
+    {'type': 'edit'},
+    {'meta': 'text', 'type': 'edit'},
+    {'meta': {k: v for k, v in META.items() if k != 'id'}, 'type': 'edit'},
+    {'meta': META},
+    {'meta': META, 'type': 'unknown'},
+])
+def test_malformed_messages_rejected(message):
+    assert validate_message_structure(message) is False
+
+
+@pytest.mark.parametrize('extra', [
+    {},                       # optional columns may be absent
+    {'title': None},          # or null
+    {'new_upstream_field': 1},  # and unknown fields are tolerated
+])
+def test_row_with_required_fields_is_valid(extra):
+    assert SchemaValidator().validate_record({**ROW, **extra}) == (True, [])
+
+
+@pytest.mark.parametrize('field, value', [
+    ('title', 123), ('ns', 'text'), ('bot', 'yes'), ('dt_server', 1.5), ('evt_id', None),
+])
+def test_wrong_type_reported_for_field(field, value):
+    is_valid, [error] = SchemaValidator().validate_record({**ROW, field: value})
+    assert not is_valid
+    assert (error.category, error.field) == ('TYPE_MISMATCH', field)
+
+
+def test_dead_letter_record_is_debuggable_and_fits_its_table():
+    validator = SchemaValidator()
+    bad = {'type': 'edit', 'domain': 'en.wikipedia.org', 'ns': 'text'}
+    _, errors = validator.validate_record(bad)
+    record = validator.create_dlq_record(bad, errors)
+
+    assert set(record) == set(columns(DLQ_SCHEMA))
+    assert record['_error_category'] == 'MISSING_REQUIRED_FIELD'  # outranks the type error
+    assert 'evt_id' in record['_error_details'] and 'ns' in record['_error_details']
+    assert record['_original_payload'] == str(bad)
+    assert record['_schema_version'] == SCHEMA_VERSION
+
+
+def test_validator_and_bigquery_schemas_agree():
+    """The columns are written out twice; a mismatch would fail at insert time."""
+    assert {name: f['type'] for name, f in SCHEMA_FIELDS.items()} == columns(BQ_SCHEMA)
